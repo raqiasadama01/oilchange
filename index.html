@@ -62,6 +62,9 @@ label{display:grid;gap:5px;font-size:15px;font-weight:500}
 #seed,#demo{display:none;margin-top:22px;gap:12px;align-items:center;flex-wrap:wrap;font-size:16px;color:#d5e6e0}
 #seed button,#demo button{background:var(--y);border-color:var(--y);color:#1b1d1a}
 #note{margin-top:14px;min-height:1em;color:var(--y);font-weight:500}
+#err{display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:9;max-width:620px;margin:0 auto;background:#c8302a;color:#fff;border-radius:10px;padding:14px 16px;font-size:16px;line-height:1.4;box-shadow:0 10px 30px -10px #0008}
+#err button{float:right;margin:-4px -6px 0 10px;min-height:36px;padding:2px 10px;color:#fff;border-color:#fff8}
+#sync{font-size:14px}
 #auth{display:none;background:var(--paper);color:var(--ink);border-radius:12px;padding:22px;max-width:440px;width:100%;justify-self:center}
 #auth h3{font-size:28px}
 #auth form{display:grid;gap:12px;margin-top:14px}
@@ -71,7 +74,7 @@ body.locked section,body.locked #seed,body.locked #demo,body.locked #hfacts,body
 <header id="hero"><div class="w">
   <div class="top">
     <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C16 3 6 15 6 21a10 10 0 0 0 20 0C26 15 16 3 16 3z" fill="#ffd23f" stroke="#fff" stroke-width="1.5"/><path d="M11.5 21a4.5 4.5 0 0 0 4.5 4.5" fill="none" stroke="#17483f" stroke-width="2" stroke-linecap="round"/></svg>Catatan Oli</div>
-    <div id="acct"><span id="aw"></span><button type="button" id="aout">Keluar</button></div>
+    <div id="acct"><span id="sync"></span><span id="aw"></span><button type="button" id="aout">Keluar</button></div>
   </div>
   <div class="hgrid">
     <div>
@@ -207,6 +210,7 @@ footer{padding:30px 0 48px;font-size:14px;border-top:1px solid var(--line)}
   <p class="mut" style="margin:6px 0 16px;max-width:60ch">Simpan salinan catatan sebagai file, atau pulihkan dari file itu saat pindah HP.</p>
   <div class="acts"><button type="button" id="exp">Unduh cadangan</button><input type="file" id="imp" accept="application/json,.json" hidden><button type="button" id="impBtn">Pulihkan dari file</button><span id="bm" class="small mut"></span></div>
 </div></section>
+<div id="err" role="alert"><button type="button" id="errx">Tutup</button><b>Catatan belum tersimpan ke akunmu.</b> <span id="errm"></span></div>
 <footer><div class="w mut" id="ftr">Memuat…</div></footer>
 
 <script>
@@ -227,15 +231,26 @@ let gkSet=false,K={},S={},sb=null,me=null,ready=false,editId=null,hidden=new Set
 const LS='oli-catatan-v1';
 
 function note(t){$('#note').textContent=t||''}
+function sync(t){$('#sync').textContent=t}
+function explain(e){
+  const m=String(e&&(e.message||e.code)||e),c=String(e&&e.code||'');
+  if(/42P01|PGRST205|does not exist|schema cache/i.test(m+c))return 'Tabel "catatan" belum ada di Supabase. Buka SQL Editor di Supabase, jalankan kode SQL dari README, lalu muat ulang halaman ini.';
+  if(/42501|row-level security|permission denied/i.test(m+c))return 'Aturan akses tabel "catatan" belum dipasang. Jalankan lagi kode SQL dari README (bagian create policy), lalu muat ulang.';
+  if(/PGRST204|column/i.test(m+c))return 'Kolom tabel "catatan" tidak sesuai. Hapus tabelnya di Supabase lalu buat ulang dengan kode SQL dari README.';
+  if(/JWT|api ?key|apikey/i.test(m))return 'Kunci Supabase di index.html tidak cocok. Salin ulang Project URL dan publishable key dari Supabase.';
+  if(/fetch|network/i.test(m))return 'Tidak ada koneksi internet. Coba lagi setelah tersambung.';
+  return 'Pesan dari Supabase: '+m;
+}
+function fail(e){sync('Gagal menyimpan');$('#errm').textContent=explain(e);$('#err').style.display='block'}
 function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||'{}');K=o.k||{};S=o.s||{}}catch(e){}}
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify({k:K,s:S}))}catch(e){}}
 async function put(col,id,obj){
   obj.id=id;(col==='kendaraan'?K:S)[id]=obj;render();
-  if(sb&&me){const {error}=await sb.from('catatan').upsert({id,user_id:me.id,col,data:obj});if(error)note('Belum tersimpan: '+error.message)}else lsSave();
+  if(sb&&me){sync('Menyimpan…');const {error}=await sb.from('catatan').upsert({id,user_id:me.id,col,data:obj});error?fail(error):sync('Tersimpan')}else lsSave();
 }
 async function del(col,id){
   delete (col==='kendaraan'?K:S)[id];render();
-  if(sb&&me){const {error}=await sb.from('catatan').delete().eq('id',id);if(error)note('Belum terhapus: '+error.message)}else lsSave();
+  if(sb&&me){sync('Menghapus…');const {error}=await sb.from('catatan').delete().eq('id',id);error?fail(error):sync('Tersimpan')}else lsSave();
 }
 function seed(){
   const ago=n=>ymd(new Date(today().getTime()-n*DAY)),sh='Shell Advance AX7 0,8 L',fe='Federal Ultratec 0,8 L',ty='Toyota Motor Oil 10W-40 4 L';
@@ -440,14 +455,15 @@ $('#imp').addEventListener('change',async e=>{
 function local(){lsLoad();ready=true;$('#ftr').textContent='Catatan tersimpan di browser ini. Unduh cadangan sesekali supaya tidak hilang.';render()}
 async function loadSb(){
   const {data,error}=await sb.from('catatan').select('id,col,data');
-  if(error){note('Catatan belum bisa dimuat: '+error.message);return}
+  if(error){ready=true;render();fail(error);$('#err b').textContent='Catatan belum bisa dimuat.';return}
+  $('#err').style.display='none';$('#err b').textContent='Catatan belum tersimpan ke akunmu.';sync('Tersinkron');
   K={};S={};data.forEach(r=>{const v={...r.data,id:r.id};(r.col==='kendaraan'?K:S)[r.id]=v});
   ready=true;note('');render();
 }
 function showAuth(u){
   me=u;document.body.classList.toggle('locked',!u);
   $('#auth').style.display=u?'none':'block';$('#acct').style.display=u?'flex':'none';
-  if(u){$('#aw').textContent=u.email||'';$('#ht').textContent='Memuat catatan…';loadSb()}
+  if(u){$('#aw').textContent=u.email||'';$('#ht').textContent='Memuat catatan…';setTimeout(loadSb,0)}
   else{K={};S={};ready=false;$('#ht').textContent='Kapan oli motormu harus diganti?'}
 }
 async function startSb(){
@@ -471,6 +487,8 @@ $('#aup').addEventListener('click',async()=>{
   $('#am').textContent=error?error.message:(data.session?'':'Akun dibuat. Buka email konfirmasi, klik tautannya, lalu masuk di sini.');
 });
 $('#aout').addEventListener('click',()=>sb.auth.signOut());
+$('#errx').addEventListener('click',()=>$('#err').style.display='none');
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sb&&me)loadSb()});
 
 render();
 if(window.SUPABASE_URL&&window.SUPABASE_KEY){
