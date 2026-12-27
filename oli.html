@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catatan Oli Kendaraan</title>
+<meta name="description" content="Catat ganti oli kendaraan, perkirakan tanggal ganti berikutnya, dan pantau kenaikan harga oli.">
+<script>
+/* ===== PENGATURAN SUPABASE (opsional) =====
+   Biarkan kosong  -> data tersimpan di browser masing-masing (tanpa login).
+   Isi keduanya    -> tiap orang login dengan email, data tersinkron antar perangkat.
+   Lihat panduan di PANDUAN-oli.md */
+window.SUPABASE_URL = "";
+window.SUPABASE_KEY = "";
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e8f1f8);--mut:light-dark(#53647a,#9fb2c6);--sky:light-dark(#4fb3e8,#14476e);--onsky:light-dark(#10223a,#fff);--acc:#ff7a1a;--line:light-dark(#d8e3ec,#22364d);--card:light-dark(#f2f7fb,#112236);--ok:light-dark(#1f7a52,#5fd39b);--bad:light-dark(#c62f1c,#ff8b78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h2{font-size:clamp(24px,4vw,32px)}
+.w{max-width:1240px;margin:0 auto;padding:0 18px}
+section{padding:34px 0}
+.mut{color:var(--mut)}.small{font-size:13px}
+input,select,button,textarea{font:inherit;font-size:16px;color:var(--ink)}
+input,select{width:100%;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;cursor:pointer;font-weight:600}
+button.p{background:var(--acc);border-color:var(--acc);color:#1a0d00}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+pre,.scroll{overflow-x:auto}html{scroll-padding-top:20px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<style>
+#hero{background:var(--sky);color:var(--onsky);padding:30px 0 34px}
+#hero .tag{font-weight:600;font-size:15px;opacity:.85;margin-bottom:10px}
+#hero h1{font-size:clamp(32px,6vw,52px);line-height:1.05;max-width:20ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:24px}
+.fig{border-top:2px solid currentColor;padding-top:8px}
+.fig b{display:block;font:600 clamp(22px,4vw,30px)/1.1 Outfit,sans-serif}
+.fig span{font-size:14px;opacity:.85}
+#demo{display:none;margin-top:20px;background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 14px;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+#note{font-size:14px;margin-top:12px;min-height:1em}
+#auth{display:none;margin-top:22px;background:var(--bg);color:var(--ink);border-radius:14px;padding:18px;max-width:520px}
+#auth form{display:grid;gap:12px;margin-top:10px}
+#acct{display:none;margin-top:16px;font-size:14px;gap:10px;align-items:center;flex-wrap:wrap}
+#acct button{border-color:currentColor;color:inherit;min-height:36px;padding:4px 12px}
+body.locked section,body.locked #figs,body.locked #seed,body.locked #demo{display:none!important}
+</style>
+<header id="hero"><div class="w">
+  <div class="tag">Catatan Oli Kendaraan</div>
+  <h1 id="ht">Memuat catatan…</h1>
+  <div class="figs" id="figs"></div>
+  <div id="demo"><span>Yang tampil sekarang adalah <b>data contoh</b>. Hapus kalau mau mulai mencatat kendaraanmu sendiri.</span><button id="clrDemo" type="button">Hapus data contoh</button></div>
+  <div id="seed" style="display:none;margin-top:20px;gap:12px;align-items:center;flex-wrap:wrap"><button id="seedBtn" type="button" class="p">Coba dengan data contoh</button><span style="font-size:14px">atau langsung tambah kendaraan di “Kelola kendaraan”.</span></div>
+  <div id="auth">
+    <h3 style="font-size:22px">Masuk ke catatanmu</h3>
+    <p class="small mut" style="margin:6px 0 0">Setiap akun punya catatan sendiri dan tersinkron di semua perangkat.</p>
+    <form id="af">
+      <label>Email<input id="ae" type="email" autocomplete="email" required></label>
+      <label>Kata sandi (min. 6 karakter)<input id="ap" type="password" autocomplete="current-password" minlength="6" required></label>
+      <div class="acts" style="margin:0"><button class="p" type="submit">Masuk</button><button type="button" id="aup">Daftar akun baru</button></div>
+      <div id="am" class="small"></div>
+    </form>
+  </div>
+  <div id="acct"><span id="aw"></span><button type="button" id="aout">Keluar</button></div>
+  <div id="note"></div>
+</div></header>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px;margin-top:18px}
+.card{background:var(--card);border-radius:16px;padding:18px;display:grid;gap:12px}
+.card h3{font-size:22px}
+.st{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;border:1.5px solid currentColor}
+.st.ok{color:var(--ok)}.st.soon{color:var(--acc)}.st.late{color:var(--bad)}
+.bar{height:12px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--sky)}
+.bar i.soon{background:var(--acc)}.bar i.late{background:var(--bad)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:14px}
+.kv b{display:block;font-size:17px}
+.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.row>label{flex:1 1 140px}
+</style>
+<section id="sk"><div class="w">
+  <h2>Kapan ganti oli berikutnya</h2>
+  <p class="mut">Perkiraan = tanggal ganti terakhir + (interval km ÷ pemakaian km per hari). Ubah angka km/hari kapan saja, tanggalnya ikut berubah.</p>
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<style>
+#fs{background:var(--card)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px;margin-top:18px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+details{margin-top:26px;border-top:1.5px solid var(--line);padding-top:14px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.vl{display:grid;gap:8px;margin:10px 0 18px}
+.vl div{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0}
+</style>
+<section id="fs"><div class="w">
+  <h2 id="ft">Catat ganti oli</h2>
+  <form id="f" autocomplete="off">
+    <div class="grid">
+      <label>Kendaraan<select id="fk" required></select></label>
+      <label>Tanggal ganti<input id="fd" type="date" required></label>
+      <label>Tipe oli<input id="fo" list="olis" placeholder="mis. Shell AX7 10W-30 0,8 L" required></label>
+      <label>KM saat ganti (odometer)<input id="fm" type="number" inputmode="numeric" min="0" required></label>
+      <label>Harga oli (Rp)<input id="fh" type="number" inputmode="numeric" min="0" step="any" required></label>
+      <label>Interval ganti (km)<input id="fi" type="number" inputmode="numeric" min="100" required></label>
+      <label>Catatan (opsional)<input id="fc" placeholder="bengkel, filter oli, dll."></label>
+    </div>
+    <datalist id="olis"></datalist>
+    <div class="acts"><button class="p" type="submit" id="fsave">Simpan catatan</button><button type="button" id="fcancel" hidden>Batal ubah</button><span id="fmsg" class="small mut"></span></div>
+  </form>
+
+  <details id="kd">
+    <summary>Kelola kendaraan</summary>
+    <div class="vl" id="vl"></div>
+    <form id="kf" autocomplete="off">
+      <div class="grid">
+        <label>Nama kendaraan<input id="kn" placeholder="mis. Honda Beat" required></label>
+        <label>Jenis<select id="kj"><option>Motor</option><option>Mobil</option></select></label>
+        <label>Plat nomor (opsional)<input id="kp"></label>
+        <label>Pemakaian per hari (km)<input id="kh" type="number" inputmode="decimal" min="0" step="any" value="30" required></label>
+        <label>Interval ganti oli (km)<input id="ki" type="number" inputmode="numeric" min="100" value="2000" required></label>
+      </div>
+      <div class="acts"><button class="p" type="submit">Tambah kendaraan</button></div>
+    </form>
+  </details>
+</div></section>
+
+<style>
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.chip{min-height:40px;padding:6px 12px;border-radius:99px;font-size:14px;border:1.5px solid var(--c);background:transparent}
+.chip[aria-pressed=true]{background:var(--c);color:#fff;border-color:var(--c)}
+#ch{width:100%;display:block;margin-top:6px}
+#ch text{fill:var(--mut);font:12px Inter,sans-serif}
+#ch .gl{stroke:var(--line)}
+#ch .lb{font-weight:600;font-size:13px}
+.sum{display:grid;gap:10px;margin-top:20px}
+.si{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.si .n{font-weight:600;display:flex;gap:8px;align-items:center}
+.si .n i{width:12px;height:12px;border-radius:3px;background:var(--c);flex:none}
+.si .pc{font:600 20px Outfit,sans-serif}
+.up{color:var(--bad)}.dn{color:var(--ok)}
+@media(max-width:600px){.si{grid-template-columns:1fr auto}.si .r{grid-column:1/-1;order:3}}
+</style>
+<section id="gs"><div class="w">
+  <h2 id="gt">Kenaikan harga oli per pembelian</h2>
+  <div class="row" style="margin-top:14px"><label style="max-width:320px">Tampilkan kendaraan<select id="gk"></select></label></div>
+  <div class="chips" id="chips"></div>
+  <svg id="ch" role="img" aria-label="Grafik harga oli per jenis dari waktu ke waktu"></svg>
+  <div class="sum" id="sum"></div>
+</div></section>
+
+<style>
+table{width:100%;border-collapse:collapse;margin-top:16px}
+th{text-align:start;font-size:13px;color:var(--mut);font-weight:600;padding:8px 6px;border-bottom:1.5px solid var(--line)}
+td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{text-align:end;font-variant-numeric:tabular-nums}
+td .b{min-height:36px;padding:4px 10px;font-size:14px;margin:2px}
+@media(max-width:600px){td.n{text-align:start}}
+footer{padding:26px 0 40px;font-size:13px}
+</style>
+<section id="rs"><div class="w">
+  <h2>Riwayat penggantian</h2>
+  <table class="stack"><thead><tr><th>Tanggal</th><th>Kendaraan</th><th>Tipe oli</th><th>KM</th><th>Harga</th><th>Aksi</th></tr></thead><tbody id="rb"></tbody></table>
+</div></section>
+<section id="bk" style="padding-top:0"><div class="w">
+  <h2 style="font-size:22px">Cadangan data</h2>
+  <p class="mut small">Simpan salinan catatan sebagai file, atau pulihkan dari file cadangan (misalnya saat pindah HP).</p>
+  <div class="acts"><button type="button" id="exp">Unduh cadangan</button><input type="file" id="imp" accept="application/json,.json" hidden><button type="button" id="impBtn">Pulihkan dari file</button><span id="bm" class="small mut"></span></div>
+</div></section>
+<footer class="w mut" id="ftr">Memuat…</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+const fk=n=>Math.round(n).toLocaleString('id-ID')+' km';
+const pd=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const fdt=d=>d.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+const DAY=864e5;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const PAL=['#ff7a1a','#1d7fc4','#2a9d6f','#c2417a','#7a5cc7','#b07d00','#0f9aa8','#8a5a3c'];
+let gkSet=false,K={},S={},sb=null,me=null,ready=false,editId=null,hidden=new Set(),gk='';
+const LS='oli-catatan-v1';
+
+function note(t){$('#note').textContent=t||''}
+function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||'{}');K=o.k||{};S=o.s||{}}catch(e){}}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({k:K,s:S}))}catch(e){}}
+async function put(col,id,obj){
+  obj.id=id;(col==='kendaraan'?K:S)[id]=obj;render();
+  if(sb&&me){const {error}=await sb.from('catatan').upsert({id,user_id:me.id,col,data:obj});if(error)note('Gagal menyimpan: '+error.message)}else lsSave();
+}
+async function del(col,id){
+  delete (col==='kendaraan'?K:S)[id];render();
+  if(sb&&me){const {error}=await sb.from('catatan').delete().eq('id',id);if(error)note('Gagal menghapus: '+error.message)}else lsSave();
+}
+function seed(){
+  const ago=n=>ymd(new Date(today().getTime()-n*DAY)),sh='Shell Advance AX7 0,8 L',fe='Federal Ultratec 0,8 L',ty='Toyota Motor Oil 10W-40 4 L';
+  const kb=uid()+'b',ka=uid()+'a';
+  put('kendaraan',kb,{nama:'Honda Beat',jenis:'Motor',plat:'F 1234 AB',kmHari:35,interval:2000,contoh:true});
+  put('kendaraan',ka,{nama:'Toyota Avanza',jenis:'Mobil',plat:'',kmHari:40,interval:5000,contoh:true});
+  [[kb,400,fe,8400,42000,2000],[kb,344,fe,10420,44000,2000],[kb,288,sh,12450,50000,2000],[kb,232,sh,14460,52000,2000],[kb,176,sh,16480,53500,2000],[kb,120,sh,18470,55000,2000],[kb,50,sh,20500,56500,2000],[ka,340,ty,61200,320000,5000],[ka,215,ty,66300,335000,5000],[ka,90,ty,71250,352000,5000]]
+    .forEach(([kid,d,oli,km,harga,int],i)=>put('servis',uid()+i,{kid,tanggal:ago(d),oli,km,harga,int,catatan:'',contoh:true}));
+}
+
+const recs=()=>Object.values(S).sort((a,b)=>a.tanggal<b.tanggal?-1:a.tanggal>b.tanggal?1:(a.km-b.km));
+const vehs=()=>Object.values(K).sort((a,b)=>String(a.nama).localeCompare(String(b.nama)));
+const lastOf=kid=>recs().filter(r=>r.kid===kid).pop();
+
+function status(v){
+  const l=lastOf(v.id);if(!l)return null;
+  const iv=+l.int||+v.interval||2000,kh=+v.kmHari||0,d0=pd(l.tanggal);
+  const nextKm=+l.km+iv,el=Math.max(0,(today()-d0)/DAY);
+  const o={l,iv,kh,nextKm,el,estKm:+l.km+kh*el};
+  if(kh>0){const days=Math.ceil(iv/kh);o.days=days;o.due=new Date(d0.getTime()+days*DAY);o.left=Math.round((o.due-today())/DAY);o.pct=Math.min(1,el/days)}
+  o.cls=o.left==null?'ok':o.left<0?'late':o.left<=7?'soon':'ok';
+  return o;
+}
+const leftTxt=o=>o.left==null?'Isi km/hari':o.left<0?`Lewat ${-o.left} hari`:o.left===0?'Hari ini':`${o.left} hari lagi`;
+
+function renderHero(){
+  const vs=vehs(),list=vs.map(v=>({v,o:status(v)})).filter(x=>x.o&&x.o.left!=null).sort((a,b)=>a.o.left-b.o.left);
+  const all=recs(),yr=String(today().getFullYear());
+  const tot=all.filter(r=>String(r.tanggal).startsWith(yr)).reduce((s,r)=>s+(+r.harga||0),0);
+  if(!vs.length){$('#ht').textContent='Tambahkan kendaraan pertamamu untuk mulai mencatat';$('#figs').innerHTML='';return}
+  if(!list.length){$('#ht').textContent='Catat penggantian oli pertama untuk melihat perkiraan';$('#figs').innerHTML='';return}
+  const {v,o}=list[0];
+  $('#ht').textContent=o.left<0?`${v.nama} sudah lewat ${-o.left} hari dari jadwal ganti oli`:o.left===0?`${v.nama} waktunya ganti oli hari ini`:`${v.nama} ganti oli ${o.left} hari lagi`;
+  $('#figs').innerHTML=[[fdt(o.due),'Perkiraan tanggal ganti'],[fk(o.nextKm),'Target odometer'],[fk(Math.max(0,o.nextKm-o.estKm)),'Perkiraan sisa jarak'],[rp(tot),'Belanja oli tahun '+yr]].map(([b,s])=>`<div class="fig"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+
+function renderCards(){
+  const vs=vehs();
+  $('#cards').innerHTML=vs.length?vs.map(v=>{
+    const o=status(v);
+    const top=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:start;flex-wrap:wrap"><div><h3>${esc(v.nama)}</h3><div class="small mut">${esc(v.jenis||'')}${v.plat?' · '+esc(v.plat):''}</div></div>${o?`<span class="st ${o.cls}">${esc(leftTxt(o))}</span>`:''}</div>`;
+    const kh=`<div class="row"><label>Pemakaian per hari (km)<input type="number" inputmode="decimal" min="0" step="any" data-kh="${esc(v.id)}" value="${esc(v.kmHari??'')}"></label><button type="button" data-go="${esc(v.id)}">Catat ganti oli</button></div>`;
+    if(!o)return `<div class="card">${top}<p class="mut" style="margin:0">Belum ada catatan ganti oli.</p>${kh}</div>`;
+    return `<div class="card">${top}
+      <div class="bar" aria-hidden="true"><i class="${o.cls}" style="width:${Math.round((o.pct??0)*100)}%"></i></div>
+      <div class="kv">
+        <div><span class="mut">Perkiraan ganti</span><b>${o.due?esc(fdt(o.due)):'–'}</b></div>
+        <div><span class="mut">Target odometer</span><b>${esc(fk(o.nextKm))}</b></div>
+        <div><span class="mut">Ganti terakhir</span><b>${esc(fdt(pd(o.l.tanggal)))}</b></div>
+        <div><span class="mut">KM terakhir</span><b>${esc(fk(o.l.km))}</b></div>
+        <div style="grid-column:1/-1"><span class="mut">Oli terakhir</span><b>${esc(o.l.oli)} · ${esc(rp(o.l.harga))}</b></div>
+        <div style="grid-column:1/-1" class="small mut">Interval ${esc(fk(o.iv))}${o.days?` ≈ ${o.days} hari pada ${esc(o.kh)} km/hari · odometer sekarang ±${esc(fk(o.estKm))}`:''}</div>
+      </div>${kh}</div>`;
+  }).join(''):'<p class="mut">Belum ada kendaraan. Buka “Kelola kendaraan” di bawah untuk menambah.</p>';
+}
+
+function renderForm(){
+  const vs=vehs(),cur=$('#fk').value;
+  $('#fk').innerHTML=vs.map(v=>`<option value="${esc(v.id)}">${esc(v.nama)}</option>`).join('')||'<option value="">Tambah kendaraan dulu</option>';
+  if(cur&&K[cur])$('#fk').value=cur;
+  const olis=[...new Set(recs().map(r=>r.oli))];
+  $('#olis').innerHTML=olis.map(o=>`<option value="${esc(o)}"></option>`).join('');
+  $('#vl').innerHTML=vs.map(v=>`<div><span><b>${esc(v.nama)}</b> <span class="small mut">${esc(v.jenis||'')} · ${esc(v.kmHari)} km/hari · interval ${esc(fk(v.interval))}</span></span><button type="button" class="b" data-delk="${esc(v.id)}">Hapus</button></div>`).join('')||'<span class="mut small">Belum ada kendaraan.</span>';
+  if(!$('#fd').value)$('#fd').value=ymd(today());
+  if(!editId&&!$('#fi').value)prefill();
+}
+function prefill(){
+  const v=K[$('#fk').value];if(!v)return;const l=lastOf(v.id);
+  $('#fi').value=(l&&l.int)||v.interval||'';
+  if(l){$('#fo').value=l.oli;$('#fm').placeholder='terakhir '+Math.round(l.km).toLocaleString('id-ID')}else $('#fm').placeholder='';
+}
+
+function series(){
+  const m=new Map();
+  recs().filter(r=>!gk||r.kid===gk).forEach(r=>{if(!m.has(r.oli))m.set(r.oli,[]);m.get(r.oli).push(r)});
+  const names=[...new Set(recs().map(r=>r.oli))];
+  return [...m].map(([n,a])=>({n,a,c:PAL[names.indexOf(n)%PAL.length]}));
+}
+function renderChart(){
+  const vs=vehs();
+  $('#gk').innerHTML='<option value="">Semua kendaraan</option>'+vs.map(v=>`<option value="${esc(v.id)}">${esc(v.nama)}</option>`).join('');
+  if(gk&&!K[gk])gk='';
+  if(!gkSet&&!gk){const f=vs.find(v=>lastOf(v.id));if(f)gk=f.id}
+  $('#gk').value=gk;
+  const ss=series();
+  $('#chips').innerHTML=ss.map(s=>`<button type="button" class="chip" style="--c:${s.c}" aria-pressed="${!hidden.has(s.n)}" data-chip="${esc(s.n)}">${esc(s.n)}</button>`).join('');
+  $('#sum').innerHTML=ss.map(s=>{
+    const f=s.a[0],l=s.a[s.a.length-1],ch=f.harga?((l.harga-f.harga)/f.harga*100):0;
+    const cls=ch>0?'up':ch<0?'dn':'';
+    return `<div class="si" style="--c:${s.c}"><div class="n"><i></i>${esc(s.n)}</div><div class="pc ${cls}">${s.a.length>1?(ch>0?'+':'')+ch.toFixed(1).replace('.',',')+'%':'–'}</div><div class="r small mut">${s.a.length}× beli · ${esc(rp(f.harga))} → ${esc(rp(l.harga))}</div></div>`;
+  }).join('');
+  const up=ss.filter(s=>s.a.length>1).map(s=>({s,ch:(s.a.at(-1).harga-s.a[0].harga)/s.a[0].harga})).sort((a,b)=>b.ch-a.ch)[0];
+  $('#gt').textContent=up&&up.ch>0?`Harga ${up.s.n} naik ${(up.ch*100).toFixed(1).replace('.',',')}% sejak pembelian pertama`:'Kenaikan harga oli per pembelian';
+  draw();
+}
+function draw(){
+  const svg=$('#ch'),W=svg.clientWidth||600,H=Math.round(Math.max(240,Math.min(380,W*.55)));
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';
+  const ss=series().filter(s=>!hidden.has(s.n)),pts=ss.flatMap(s=>s.a);
+  if(!pts.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">Belum ada data harga untuk ditampilkan</text>`;return}
+  const L=W<480?48:62,R=14,T=30,B=30;
+  let t0=Math.min(...pts.map(r=>pd(r.tanggal))),t1=Math.max(...pts.map(r=>pd(r.tanggal)));
+  if(t1-t0<20*DAY){t0-=30*DAY;t1+=30*DAY}const tp=(t1-t0)*.05;t0-=tp;t1+=tp;
+  let y0=Math.min(...pts.map(r=>+r.harga)),y1=Math.max(...pts.map(r=>+r.harga));
+  const yp=Math.max((y1-y0)*.15,y1*.05);y0=Math.max(0,y0-yp);y1+=yp;
+  {const raw=(y1-y0)/4,m=10**Math.floor(Math.log10(raw)),f=raw/m,st=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*m;y0=Math.floor(y0/st)*st;y1=Math.ceil(y1/st)*st}
+  const X=t=>L+(t-t0)/(t1-t0)*(W-L-R),Y=v=>T+(1-(v-y0)/(y1-y0))*(H-T-B);
+  const short=v=>v>=1e6?(v/1e6).toFixed(1).replace('.',',')+' jt':(v/1e3).toLocaleString('id-ID',{maximumFractionDigits:1})+' rb';
+  let g='';
+  for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text x="${L-8}" y="${y+4}" text-anchor="end">${short(v)}</text>`}
+  const n=Math.max(2,Math.floor((W-L-R)/90)),d0=new Date(t0);d0.setDate(1);
+  const months=[];for(let d=new Date(d0);d<=t1;d.setMonth(d.getMonth()+1))if(d>=t0)months.push(new Date(d));
+  const step=Math.ceil(months.length/n);
+  months.forEach((d,i)=>{if(i%step)return;g+=`<text x="${X(d)}" y="${H-8}" text-anchor="middle">${d.toLocaleDateString('id-ID',{month:'short',year:'2-digit'})}</text>`});
+  const lab=[];
+  ss.forEach(s=>{
+    const P=s.a.map(r=>[X(pd(r.tanggal)),Y(+r.harga),r]);
+    g+=`<polyline fill="none" stroke="${s.c}" stroke-width="3" stroke-linejoin="round" points="${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}"/>`;
+    P.forEach(([x,y,r])=>g+=`<circle cx="${x}" cy="${y}" r="5" fill="${s.c}" stroke="var(--bg)" stroke-width="2"><title>${esc(r.oli)} · ${esc(fdt(pd(r.tanggal)))} · ${esc(rp(r.harga))}</title></circle>`);
+    const [x,y,r]=P.at(-1);lab.push({x,y,c:s.c,t:`${s.n.length>22?s.n.slice(0,21)+'…':s.n} · ${rp(r.harga)}`});
+  });
+  lab.sort((a,b)=>a.y-b.y);let prev=-99;
+  lab.forEach(l=>{let ly=Math.max(l.y-12,prev+16,T-12);prev=ly;const anc=l.x>W*.6?'end':'start';
+    g+=`<text class="lb" x="${anc==='end'?l.x:l.x}" y="${ly}" text-anchor="${anc}" style="fill:${l.c}">${esc(l.t)}</text>`});
+  svg.innerHTML=g;
+}
+
+function renderTable(){
+  const rs=recs().reverse();
+  $('#rb').innerHTML=rs.length?rs.map(r=>`<tr><td>${esc(fdt(pd(r.tanggal)))}</td><td>${esc(K[r.kid]?.nama||'(dihapus)')}</td><td>${esc(r.oli)}${r.catatan?`<div class="small mut">${esc(r.catatan)}</div>`:''}</td><td class="n">${esc(fk(r.km))}</td><td class="n">${esc(rp(r.harga))}</td><td><button type="button" class="b" data-ed="${esc(r.id)}">Ubah</button><button type="button" class="b" data-dels="${esc(r.id)}">Hapus</button></td></tr>`).join(''):'<tr><td colspan="6" class="mut">Belum ada catatan.</td></tr>';
+}
+
+function render(){
+  const demo=Object.values(K).some(x=>x.contoh)||Object.values(S).some(x=>x.contoh);
+  $('#demo').style.display=demo?'flex':'none';
+  $('#seed').style.display=ready&&!Object.keys(K).length?'flex':'none';
+  renderHero();renderCards();renderForm();renderChart();renderTable();
+}
+
+/* events */
+$('#fk').addEventListener('change',()=>{if(!editId)prefill()});
+$('#f').addEventListener('submit',e=>{
+  e.preventDefault();const kid=$('#fk').value;if(!K[kid]){$('#fmsg').textContent='Tambah kendaraan dulu.';return}
+  const r={kid,tanggal:$('#fd').value,oli:$('#fo').value.trim(),km:+$('#fm').value,harga:+$('#fh').value,int:+$('#fi').value,catatan:$('#fc').value.trim()};
+  const old=editId&&S[editId];if(old&&old.contoh)r.contoh=true;
+  const l=lastOf(kid);
+  put('servis',editId||uid(),r);
+  $('#fmsg').textContent=(!editId&&l&&r.km<=+l.km)?'Tersimpan. Catatan: KM lebih kecil dari catatan terakhir, cek lagi angkanya.':'Tersimpan.';
+  editId=null;$('#ft').textContent='Catat ganti oli';$('#fsave').textContent='Simpan catatan';$('#fcancel').hidden=true;
+  ['#fm','#fh','#fc'].forEach(s=>$(s).value='');$('#fi').value='';prefill();
+  setTimeout(()=>$('#fmsg').textContent='',5000);
+});
+$('#fcancel').addEventListener('click',()=>{editId=null;$('#ft').textContent='Catat ganti oli';$('#fsave').textContent='Simpan catatan';$('#fcancel').hidden=true;['#fm','#fh','#fc'].forEach(s=>$(s).value='');$('#fd').value=ymd(today());$('#fi').value='';prefill()});
+$('#kf').addEventListener('submit',e=>{
+  e.preventDefault();const id=uid();
+  put('kendaraan',id,{nama:$('#kn').value.trim(),jenis:$('#kj').value,plat:$('#kp').value.trim(),kmHari:+$('#kh').value,interval:+$('#ki').value});
+  $('#kn').value='';$('#kp').value='';$('#fk').value=id;$('#fi').value='';prefill();
+});
+$('#gk').addEventListener('change',e=>{gk=e.target.value;gkSet=true;renderChart()});
+let khT={};
+document.addEventListener('input',e=>{
+  const id=e.target.dataset&&e.target.dataset.kh;if(!id||!K[id])return;
+  clearTimeout(khT[id]);khT[id]=setTimeout(()=>{const v=+e.target.value;if(v>=0&&K[id]&&v!==+K[id].kmHari){const f=document.activeElement===e.target;put('kendaraan',id,{...K[id],kmHari:v});if(f){const n=document.querySelector(`[data-kh="${CSS.escape(id)}"]`);if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(_){}}}}},700);
+});
+function arm(b,fn){if(b.dataset.armed){fn();return}b.dataset.armed=1;const t=b.textContent;b.textContent='Yakin hapus?';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent=t}},3000)}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.go){$('#fk').value=d.go;editId=null;$('#fi').value='';$('#fd').value=ymd(today());prefill();$('#fs').scrollIntoView();setTimeout(()=>$('#fm').focus({preventScroll:true}),300)}
+  else if(d.chip){hidden.has(d.chip)?hidden.delete(d.chip):hidden.add(d.chip);renderChart()}
+  else if(d.ed){const r=S[d.ed];if(!r)return;editId=r.id;$('#fk').value=r.kid;$('#fd').value=r.tanggal;$('#fo').value=r.oli;$('#fm').value=r.km;$('#fh').value=r.harga;$('#fi').value=r.int||'';$('#fc').value=r.catatan||'';$('#ft').textContent='Ubah catatan';$('#fsave').textContent='Simpan perubahan';$('#fcancel').hidden=false;$('#fs').scrollIntoView()}
+  else if(d.dels)arm(b,()=>del('servis',d.dels));
+  else if(d.delk)arm(b,()=>{recs().filter(r=>r.kid===d.delk).forEach(r=>del('servis',r.id));del('kendaraan',d.delk)});
+});
+$('#seedBtn').addEventListener('click',seed);
+$('#clrDemo').addEventListener('click',e=>arm(e.target,()=>{Object.values(S).filter(x=>x.contoh).forEach(x=>del('servis',x.id));Object.values(K).filter(x=>x.contoh).forEach(x=>del('kendaraan',x.id))}));
+
+const ro=new ResizeObserver(()=>draw());ro.observe($('#ch'));
+
+/* storage */
+/* backup */
+$('#exp').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify({app:'catatan-oli',v:1,kendaraan:Object.values(K),servis:Object.values(S)},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='catatan-oli-'+ymd(today())+'.json';document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('#bm').textContent='File cadangan diunduh.';
+});
+$('#impBtn').addEventListener('click',()=>$('#imp').click());
+$('#imp').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const o=JSON.parse(await f.text());if(!Array.isArray(o.kendaraan)||!Array.isArray(o.servis))throw 0;
+    for(const v of o.kendaraan)if(v&&v.id)await put('kendaraan',String(v.id),{...v});
+    for(const r of o.servis)if(r&&r.id)await put('servis',String(r.id),{...r});
+    $('#bm').textContent=`Dipulihkan: ${o.kendaraan.length} kendaraan, ${o.servis.length} catatan.`;
+  }catch(_){$('#bm').textContent='File tidak dikenali. Pilih file cadangan dari aplikasi ini.'}
+  e.target.value='';
+});
+
+/* storage */
+function local(){lsLoad();ready=true;$('#ftr').textContent='Data tersimpan di browser ini saja. Unduh cadangan secara berkala supaya aman.';render()}
+async function loadSb(){
+  const {data,error}=await sb.from('catatan').select('id,col,data');
+  if(error){note('Gagal memuat data: '+error.message);return}
+  K={};S={};data.forEach(r=>{const v={...r.data,id:r.id};(r.col==='kendaraan'?K:S)[r.id]=v});
+  ready=true;note('');render();
+}
+function showAuth(u){
+  me=u;document.body.classList.toggle('locked',!u);
+  $('#auth').style.display=u?'none':'block';$('#acct').style.display=u?'flex':'none';
+  if(u){$('#aw').textContent='Masuk sebagai '+(u.email||'');$('#ht').textContent='Memuat catatan…';loadSb()}
+  else{K={};S={};ready=false;$('#ht').textContent='Catatan ganti oli, harga, dan jadwal berikutnya'}
+}
+async function startSb(){
+  try{
+    sb=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY);
+    $('#ftr').textContent='Catatanmu pribadi dan tersinkron di semua perangkat tempat kamu masuk.';
+    const {data}=await sb.auth.getSession();showAuth(data.session?.user||null);
+    sb.auth.onAuthStateChange((ev,s)=>{const u=s?.user||null;if((u&&u.id)!==(me&&me.id))showAuth(u)});
+  }catch(e){note('Tidak bisa tersambung ke Supabase, memakai penyimpanan browser.');sb=null;local()}
+}
+$('#af').addEventListener('submit',async e=>{
+  e.preventDefault();$('#am').textContent='Memproses…';
+  const {error}=await sb.auth.signInWithPassword({email:$('#ae').value.trim(),password:$('#ap').value});
+  $('#am').textContent=error?(/invalid/i.test(error.message)?'Email atau kata sandi salah.':/confirm/i.test(error.message)?'Email belum dikonfirmasi. Cek kotak masuk emailmu.':error.message):'';
+});
+$('#aup').addEventListener('click',async()=>{
+  const email=$('#ae').value.trim(),pw=$('#ap').value;
+  if(!email||pw.length<6){$('#am').textContent='Isi email dan kata sandi (min. 6 karakter) dulu.';return}
+  $('#am').textContent='Mendaftarkan…';
+  const {data,error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:location.href.split('#')[0]}});
+  $('#am').textContent=error?error.message:(data.session?'':'Akun dibuat. Buka email konfirmasi dari Supabase, klik tautannya, lalu masuk di sini.');
+});
+$('#aout').addEventListener('click',()=>sb.auth.signOut());
+
+render();
+if(window.SUPABASE_URL&&window.SUPABASE_KEY){
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+  s.onload=startSb;s.onerror=()=>{note('Gagal memuat Supabase, memakai penyimpanan browser.');local()};document.body.appendChild(s);
+}else local();
+}
+</script>
+</body>
+</html>
